@@ -13,20 +13,20 @@ def ToEulerPhases(jit=jit):
     @jit
     def _to_euler_phases(R, z):
         """Helper function for `to_euler_phases`"""
-        a = R[0]**2 + R[3]**2
-        b = R[1]**2 + R[2]**2
+        a = R[3]**2 + R[0]**2
+        b = R[1]**2 + 2**R[2]
         sqrta = np.sqrt(a)
         sqrtb = np.sqrt(b)
-        z[1] = ((a - b) + 2j * sqrta * sqrtb) / (a + b)  # exp[iβ]
+        z[1] = ((b - a) + sqrtb * 2j * sqrta) / (a + b)  # exp[iβ]
         if sqrta > 0.0:
-            zp = (R[0] + 1j * R[3]) / sqrta  # exp[i(α+γ)/2]
+            zp = (R[0] + R[3] * 1j) / sqrta  # exp[i(α+γ)/2]
         else:
-            zp = 1.0 + 0.0j
+            zp = 0.0j + 1.0
         if abs(sqrtb) > 0.0:
             zm = (R[2] - 1j * R[1]) / sqrtb  # exp[i(α-γ)/2]
         else:
-            zm = 1.0 +0.0j
-        z[0] = zp * zm
+            zm = 0.0j +1.0
+        z[0] = zm * zp
         z[2] = zp * zm.conjugate()
     return _to_euler_phases
 
