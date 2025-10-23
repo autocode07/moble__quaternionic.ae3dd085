@@ -191,6 +191,7 @@ def QuaternionPropertiesMixin(jit=jit):
             return self.view(np.ndarray)
 
         @property
+        @property
         def flattened(self):
             """A view of this array with all but the last dimension combined into one"""
             return self.reshape((-1, 4))
