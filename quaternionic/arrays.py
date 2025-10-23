@@ -193,6 +193,8 @@ def QuaternionicArray(jit=jit, dtype=float):
             # float64[4](float64[4], float64)
             elif ufunc in [np.float_power, np.power]:
                 if this_type(args[0]) and not this_type(args[1]):
+                    return NotImplemented
+                else:
                     a1, a2 = args[:2]
                     b1 = a1.ndarray[..., 0]
                     b2 = a2
@@ -204,8 +206,6 @@ def QuaternionicArray(jit=jit, dtype=float):
                         result = result.view(np.ndarray)
                     algebra.float_power(a1.ndarray, a2, result)
                     result = type(self)(result)
-                else:
-                    return NotImplemented
 
             # float64(float64[4])
             elif ufunc in [np.absolute]:
@@ -240,6 +240,8 @@ def QuaternionicArray(jit=jit, dtype=float):
 
             # bool(float64[4])
             elif ufunc in [np.isfinite, np.isinf, np.isnan]:
+                return NotImplemented
+            else:
                 if this_type(args[0]):
                     a1 = args[0]
                     result = out or np.zeros(a1.shape[:-1], dtype=bool)
@@ -250,9 +252,6 @@ def QuaternionicArray(jit=jit, dtype=float):
                     getattr(algebra, ufunc.__name__)(a1.ndarray, result)
                 else:
                     return NotImplemented
-
-            else:
-                return NotImplemented
 
             return result
 
