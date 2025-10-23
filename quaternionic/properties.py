@@ -156,15 +156,28 @@ def QuaternionPropertiesMixin(jit=jit):
         @jit
         def inverse(self):
             """The multiplicative inverse of this quaternion"""
-            s = self.reshape((-1, 4))
-            inv = np.empty(s.shape, dtype=self.dtype)
-            for i in range(s.shape[0]):
-                n = s[i, 0]**2 + s[i, 1]**2 + s[i, 2]**2 + s[i, 3]**2
-                inv[i, 0] = s[i, 0] / n
-                inv[i, 1] = -s[i, 1] / n
-                inv[i, 2] = -s[i, 2] / n
-                inv[i, 3] = -s[i, 3] / n
-            return inv.reshape(self.shape)
+            # Get the conjugate
+            conj = self.conjugate()
+    
+            # Get the norm (sum of squares of components)
+            n = self.norm
+    
+            # Create output array with same shape and type
+            result = conj.copy()
+    
+            # Reshape for easier computation
+            result_flat = result.reshape((-1, 4))
+            norm_flat = n.reshape(-1)
+    
+            # Divide each component by the norm
+            for i in range(result_flat.shape[0]):
+                if norm_flat[i] != 0:
+                    result_flat[i] /= norm_flat[i]
+                else:
+                    # Set to NaN for zero quaternions (not invertible)
+                    result_flat[i] = np.nan
+    
+            return result
 
         # Aliases
         scalar = w
