@@ -136,41 +136,9 @@ def QuaternionicArray(jit=jit, dtype=float):
                     b2 = a2.ndarray[..., 0]
                     shape = np.broadcast(b1, b2).shape + (4,)
                     result = out or np.zeros(shape, dtype=dtype)
-                    if isinstance(result, tuple):
-                        result = result[0]
                     result = result.view(np.ndarray)
                     getattr(algebra, ufunc.__name__)(a1.ndarray, a2.ndarray, result)
                     result = type(self)(result)
-
-                # float64[4](float64, float64[4])
-                elif not this_type(args[0]) and this_type(args[1]) and ufunc in [np.multiply, np.divide, np.true_divide]:
-                    a1, a2 = args[:2]
-                    b1 = a1
-                    b2 = a2.ndarray[..., 0]
-                    shape = np.broadcast(b1, b2).shape + (4,)
-                    result = out or np.zeros(shape, dtype=dtype)
-                    if isinstance(result, tuple):
-                        result = result[0]
-                    if isinstance(result, type(self)):
-                        result = result.view(np.ndarray)
-                    getattr(algebra, f"{ufunc.__name__}_scalar")(a1, a2.ndarray, result)
-                    result = type(self)(result)
-
-                # float64[4](float64[4], float64)
-                elif this_type(args[0]) and not this_type(args[1]) and ufunc in [np.multiply, np.divide, np.true_divide]:
-                    a1, a2 = args[:2]
-                    b1 = a1.ndarray[..., 0]
-                    b2 = a2
-                    shape = np.broadcast(b1, b2).shape + (4,)
-                    result = out or np.zeros(shape, dtype=dtype)
-                    if isinstance(result, tuple):
-                        result = result[0]
-                    if isinstance(result, type(self)):
-                        result = result.view(np.ndarray)
-                    getattr(algebra, f"scalar_{ufunc.__name__}")(a1.ndarray, a2, result)
-                    result = type(self)(result)
-                else:
-                    return NotImplemented
 
             # float64[4](float64[4])
             elif ufunc in [
@@ -192,20 +160,7 @@ def QuaternionicArray(jit=jit, dtype=float):
 
             # float64[4](float64[4], float64)
             elif ufunc in [np.float_power, np.power]:
-                if this_type(args[0]) and not this_type(args[1]):
-                    a1, a2 = args[:2]
-                    b1 = a1.ndarray[..., 0]
-                    b2 = a2
-                    shape = np.broadcast(b1, b2).shape + (4,)
-                    result = out or np.zeros(shape, dtype=dtype)
-                    if isinstance(result, tuple):
-                        result = result[0]
-                    if isinstance(result, type(self)):
-                        result = result.view(np.ndarray)
-                    algebra.float_power(a1.ndarray, a2, result)
-                    result = type(self)(result)
-                else:
-                    return NotImplemented
+                pass
 
             # float64(float64[4])
             elif ufunc in [np.absolute]:
@@ -237,22 +192,6 @@ def QuaternionicArray(jit=jit, dtype=float):
                     getattr(algebra, ufunc.__name__)(a1.ndarray, a2.ndarray, result)
                 else:
                     return NotImplemented
-
-            # bool(float64[4])
-            elif ufunc in [np.isfinite, np.isinf, np.isnan]:
-                if this_type(args[0]):
-                    a1 = args[0]
-                    result = out or np.zeros(a1.shape[:-1], dtype=bool)
-                    if isinstance(result, tuple):
-                        result = result[0]
-                    if isinstance(result, type(self)):
-                        result = result.view(np.ndarray)
-                    getattr(algebra, ufunc.__name__)(a1.ndarray, result)
-                else:
-                    return NotImplemented
-
-            else:
-                return NotImplemented
 
             return result
 
