@@ -166,6 +166,7 @@ def QuaternionConvertersMixin(jit=jit):
             return m.reshape(self.shape[:-1] + (3, 3))
 
         @classmethod
+        @classmethod
         def from_rotation_matrix(cls, rot, nonorthogonal=True):
             """Convert input 3x3 rotation matrix to unit quaternion.
 
@@ -219,98 +220,112 @@ def QuaternionConvertersMixin(jit=jit):
             [J. Guidance, Vol. 31, No. 2, p. 440 <http://dx.doi.org/10.2514/1.31730>].
 
             """
-            from scipy import linalg
-
-            rot = np.array(rot, copy=False)
-            shape = rot.shape[:-2]
-
+            rot = np.asarray(rot)
+            input_shape = rot.shape
+            output_shape = input_shape[:-2]
+    
+            # Reshape to handle multiple matrices
+            rot_flat = rot.reshape((-1, 3, 3))
+            n_matrices = rot_flat.shape[0]
+    
+            # Initialize output quaternion array
+            q = np.zeros((n_matrices, 4), dtype=rot.dtype)
+    
             if nonorthogonal:
-                from operator import mul
-                from functools import reduce
-
-                K3 = np.empty(shape+(4, 4), dtype=rot.dtype)
-                K3[..., 0, 0] = (rot[..., 0, 0] - rot[..., 1, 1] - rot[..., 2, 2])/3
-                K3[..., 0, 1] = (rot[..., 1, 0] + rot[..., 0, 1])/3
-                K3[..., 0, 2] = (rot[..., 2, 0] + rot[..., 0, 2])/3
-                K3[..., 0, 3] = (rot[..., 1, 2] - rot[..., 2, 1])/3
-                K3[..., 1, 0] = K3[..., 0, 1]
-                K3[..., 1, 1] = (rot[..., 1, 1] - rot[..., 0, 0] - rot[..., 2, 2])/3
-                K3[..., 1, 2] = (rot[..., 2, 1] + rot[..., 1, 2])/3
-                K3[..., 1, 3] = (rot[..., 2, 0] - rot[..., 0, 2])/3
-                K3[..., 2, 0] = K3[..., 0, 2]
-                K3[..., 2, 1] = K3[..., 1, 2]
-                K3[..., 2, 2] = (rot[..., 2, 2] - rot[..., 0, 0] - rot[..., 1, 1])/3
-                K3[..., 2, 3] = (rot[..., 0, 1] - rot[..., 1, 0])/3
-                K3[..., 3, 0] = K3[..., 0, 3]
-                K3[..., 3, 1] = K3[..., 1, 3]
-                K3[..., 3, 2] = K3[..., 2, 3]
-                K3[..., 3, 3] = (rot[..., 0, 0] + rot[..., 1, 1] + rot[..., 2, 2])/3
-
-                if not shape:
-                    q = np.empty((4,), dtype=rot.dtype)
-                    eigvals, eigvecs = linalg.eigh(K3.T, eigvals=(3, 3))
-                    q[0] = eigvecs[-1]
-                    q[1:] = -eigvecs[:-1].flatten()
-                    return cls(q)
+                # Bar-Itzhack algorithm
+                try:
+                    import scipy.linalg
+                    have_scipy = True
+                except ImportError:
+                    have_scipy = False
+            
+                if have_scipy:
+                    for i in range(n_matrices):
+                        R = rot_flat[i]
+                
+                        # Construct the K matrix from Bar-Itzhack paper
+                        K = np.zeros((4, 4))
+                        K[0, 0] = R[0, 0] - R[1, 1] - R[2, 2]
+                        K[0, 1] = R[1, 0] + R[0, 1]
+                        K[0, 2] = R[2, 0] + R[0, 2]
+                        K[0, 3] = R[1, 2] - R[2, 1]
+                
+                        K[1, 0] = R[1, 0] + R[0, 1]
+                        K[1, 1] = R[1, 1] - R[0, 0] - R[2, 2]
+                        K[1, 2] = R[2, 1] + R[1, 2]
+                        K[1, 3] = R[2, 0] - R[0, 2]
+                
+                        K[2, 0] = R[2, 0] + R[0, 2]
+                        K[2, 1] = R[2, 1] + R[1, 2]
+                        K[2, 2] = R[2, 2] - R[0, 0] - R[1, 1]
+                        K[2, 3] = R[0, 1] - R[1, 0]
+                
+                        K[3, 0] = R[1, 2] - R[2, 1]
+                        K[3, 1] = R[2, 0] - R[0, 2]
+                        K[3, 2] = R[0, 1] - R[1, 0]
+                        K[3, 3] = R[0, 0] + R[1, 1] + R[2, 2]
+                
+                        K /= 3.0
+                
+                        # Find the eigenvector corresponding to the largest eigenvalue
+                        eigenvalues, eigenvectors = scipy.linalg.eigh(K)
+                        max_idx = np.argmax(eigenvalues)
+                        quat = eigenvectors[:, max_idx]
+                
+                        # Bar-Itzhack uses [x, y, z, w] convention and conjugated quaternion
+                        # Convert to our [w, x, y, z] convention
+                        q[i] = np.array([quat[3], -quat[0], -quat[1], -quat[2]])
                 else:
-                    q = np.empty(shape+(4,), dtype=rot.dtype)
-                    for flat_index in range(reduce(mul, shape)):
-                        multi_index = np.unravel_index(flat_index, shape)
-                        eigvals, eigvecs = linalg.eigh(K3[multi_index], eigvals=(3, 3))
-                        q[multi_index+(0,)] = eigvecs[-1]
-                        q[multi_index+(slice(1,None),)] = -eigvecs[:-1].flatten()
-                    return cls(q)
-
-            else:  # Not `nonorthogonal`
-                diagonals = np.empty(shape+(4,), dtype=rot.dtype)
-                diagonals[..., 0] = rot[..., 0, 0]
-                diagonals[..., 1] = rot[..., 1, 1]
-                diagonals[..., 2] = rot[..., 2, 2]
-                diagonals[..., 3] = rot[..., 0, 0] + rot[..., 1, 1] + rot[..., 2, 2]
-
-                indices = np.argmax(diagonals, axis=-1)
-
-                q = diagonals  # reuse storage space
-                indices_i = (indices == 0)
-                if np.any(indices_i):
-                    if indices_i.shape == ():
-                        indices_i = Ellipsis
-                    rot_i = rot[indices_i, :, :]
-                    q[indices_i, 0] = rot_i[..., 2, 1] - rot_i[..., 1, 2]
-                    q[indices_i, 1] = 1 + rot_i[..., 0, 0] - rot_i[..., 1, 1] - rot_i[..., 2, 2]
-                    q[indices_i, 2] = rot_i[..., 0, 1] + rot_i[..., 1, 0]
-                    q[indices_i, 3] = rot_i[..., 0, 2] + rot_i[..., 2, 0]
-                indices_i = (indices == 1)
-                if np.any(indices_i):
-                    if indices_i.shape == ():
-                        indices_i = Ellipsis
-                    rot_i = rot[indices_i, :, :]
-                    q[indices_i, 0] = rot_i[..., 0, 2] - rot_i[..., 2, 0]
-                    q[indices_i, 1] = rot_i[..., 1, 0] + rot_i[..., 0, 1]
-                    q[indices_i, 2] = 1 - rot_i[..., 0, 0] + rot_i[..., 1, 1] - rot_i[..., 2, 2]
-                    q[indices_i, 3] = rot_i[..., 1, 2] + rot_i[..., 2, 1]
-                indices_i = (indices == 2)
-                if np.any(indices_i):
-                    if indices_i.shape == ():
-                        indices_i = Ellipsis
-                    rot_i = rot[indices_i, :, :]
-                    q[indices_i, 0] = rot_i[..., 1, 0] - rot_i[..., 0, 1]
-                    q[indices_i, 1] = rot_i[..., 2, 0] + rot_i[..., 0, 2]
-                    q[indices_i, 2] = rot_i[..., 2, 1] + rot_i[..., 1, 2]
-                    q[indices_i, 3] = 1 - rot_i[..., 0, 0] - rot_i[..., 1, 1] + rot_i[..., 2, 2]
-                indices_i = (indices == 3)
-                if np.any(indices_i):
-                    if indices_i.shape == ():
-                        indices_i = Ellipsis
-                    rot_i = rot[indices_i, :, :]
-                    q[indices_i, 0] = 1 + rot_i[..., 0, 0] + rot_i[..., 1, 1] + rot_i[..., 2, 2]
-                    q[indices_i, 1] = rot_i[..., 2, 1] - rot_i[..., 1, 2]
-                    q[indices_i, 2] = rot_i[..., 0, 2] - rot_i[..., 2, 0]
-                    q[indices_i, 3] = rot_i[..., 1, 0] - rot_i[..., 0, 1]
-
-                q /= np.linalg.norm(q, axis=-1)[..., np.newaxis]
-
-                return cls(q)
+                    # Fall back to Markley if scipy not available
+                    nonorthogonal = False
+    
+            if not nonorthogonal:
+                # Markley algorithm (Shepperd's method)
+                for i in range(n_matrices):
+                    R = rot_flat[i]
+            
+                    trace = R[0, 0] + R[1, 1] + R[2, 2]
+            
+                    if trace > 0:
+                        # Case 1: trace > 0
+                        s = np.sqrt(trace + 1.0) * 2  # s = 4 * qw
+                        q[i, 0] = 0.25 * s  # qw
+                        q[i, 1] = (R[2, 1] - R[1, 2]) / s  # qx
+                        q[i, 2] = (R[0, 2] - R[2, 0]) / s  # qy
+                        q[i, 3] = (R[1, 0] - R[0, 1]) / s  # qz
+                    elif R[0, 0] > R[1, 1] and R[0, 0] > R[2, 2]:
+                        # Case 2: R[0,0] is largest
+                        s = np.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2]) * 2  # s = 4 * qx
+                        q[i, 0] = (R[2, 1] - R[1, 2]) / s  # qw
+                        q[i, 1] = 0.25 * s  # qx
+                        q[i, 2] = (R[0, 1] + R[1, 0]) / s  # qy
+                        q[i, 3] = (R[0, 2] + R[2, 0]) / s  # qz
+                    elif R[1, 1] > R[2, 2]:
+                        # Case 3: R[1,1] is largest
+                        s = np.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2]) * 2  # s = 4 * qy
+                        q[i, 0] = (R[0, 2] - R[2, 0]) / s  # qw
+                        q[i, 1] = (R[0, 1] + R[1, 0]) / s  # qx
+                        q[i, 2] = 0.25 * s  # qy
+                        q[i, 3] = (R[1, 2] + R[2, 1]) / s  # qz
+                    else:
+                        # Case 4: R[2,2] is largest
+                        s = np.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1]) * 2  # s = 4 * qz
+                        q[i, 0] = (R[1, 0] - R[0, 1]) / s  # qw
+                        q[i, 1] = (R[0, 2] + R[2, 0]) / s  # qx
+                        q[i, 2] = (R[1, 2] + R[2, 1]) / s  # qy
+                        q[i, 3] = 0.25 * s  # qz
+    
+            # Normalize quaternions
+            norms = np.linalg.norm(q, axis=1)
+            q = q / norms[:, np.newaxis]
+    
+            # Reshape to output shape
+            if len(output_shape) == 0:
+                q = q[0]
+            else:
+                q = q.reshape(output_shape + (4,))
+    
+            return cls(q)
 
         @property
         @ndarray_args
