@@ -36,7 +36,6 @@ _to_euler_phases = ToEulerPhases(jit)
 def FromEulerPhases(jit=jit):
     @jit
     def _from_euler_phases(R, z):
-        """Helper function for `from_euler_phases`"""
         for i in range(R.shape[0]):
             zb = np.sqrt(z[i, 1])  # exp[iβ/2]
             zp = np.sqrt(z[i, 0] * z[i, 2])  # exp[i(α+γ)/2]
@@ -47,6 +46,7 @@ def FromEulerPhases(jit=jit):
             R[i, 1] = -zb.imag * zm.imag
             R[i, 2] = zb.imag * zm.real
             R[i, 3] = zb.real * zp.imag
+        """Helper function for `from_euler_phases`"""
     return _from_euler_phases
 
 _from_euler_phases = FromEulerPhases(jit)
