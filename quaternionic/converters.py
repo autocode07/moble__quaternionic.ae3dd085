@@ -56,7 +56,7 @@ def QuaternionConvertersMixin(jit=jit):
     _to_euler_phases = ToEulerPhases(jit)
     _from_euler_phases = FromEulerPhases(jit)
 
-    class mixin(abc.ABC):
+    class mixin():
         """Converters for quaternionic array class.
 
         This abstract base class provides converters for quaternionic arrays, going
